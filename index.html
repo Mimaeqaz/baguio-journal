@@ -54,6 +54,8 @@ main .pills{flex-wrap:wrap;overflow:visible;padding:0}main .pills button{border-
 <div id="list"></div><div id="map" hidden></div></main>
 <dialog id="detail"><div class="row" style="justify-content:space-between"><h2 id="dName"></h2><button data-close>Close</button></div>
 <div id="dSub"></div>
+<label id="dUpBox">Inside<select id="dUp"></select></label>
+<div id="dKidsBox"><strong>Places inside</strong><div class="row" id="dKids"></div><div class="row"><input id="kid" placeholder="Name of a spot here" aria-label="Name of a spot here"><button id="kidAdd">Add spot</button></div></div>
 <label><input type="checkbox" id="dVisited"> I've been here</label>
 <label>Visit date<input type="date" id="dDate"></label>
 <label>Notes<textarea id="dNotes" rows="4" placeholder="What did you eat, see, or want to remember?"></textarea></label>
@@ -127,6 +129,9 @@ const DEFAULT_PLACES = [
       { id: '45', name: 'La Trinidad Strawberry Farm', subline: 'La Trinidad • Fresh berry picking', category: 'Culture, Markets & Landmarks', cluster: 'North / La Trinidad', lat: 16.4539, lng: 120.5882, visited: false },
       { id: '46', name: 'Colors of StoBoSa', subline: 'La Trinidad • Hillside mural', category: 'Culture, Markets & Landmarks', cluster: 'North / La Trinidad', lat: 16.4451, lng: 120.5892, visited: false }
     ];
+const CJH=[['cjh','Camp John Hay','Loakan Road','Parks & Gardens',16.3989,120.6125,''],['cjh-secret','Secret Garden','Camp John Hay','Parks & Gardens',null,null,'cjh']].map(([id,name,subline,category,lat,lng,parent])=>({id,name,subline,category,lat,lng,parent,visited:false}));
+const INSIDE=['13','14','18'];
+function nest(list){CJH.forEach(c=>{if(!list.some(p=>String(p.id)===c.id))list.push({...c})});list.forEach(p=>{if(p.parent===undefined&&INSIDE.includes(String(p.id)))p.parent='cjh'});return list}
 const $=s=>document.querySelector(s), KEY='baguio_journal_v1';
 const CATS=[...new Set(DEFAULT_PLACES.map(p=>p.category))];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -135,7 +140,7 @@ const clean=p=>({...p,id:String(p.id),name:String(p.name),lat:p.lat===null||p.la
 // Data layer: replace load/save with Firestore + Storage calls to sync across devices.
 let locked=false;
 const Store={
- load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r).map(clean)}catch(e){locked=true}return DEFAULT_PLACES.map(clean)},
+ load(){try{const r=localStorage.getItem(KEY);if(r)return nest(JSON.parse(r)).map(clean)}catch(e){locked=true}return nest(DEFAULT_PLACES.map(p=>({...p}))).map(clean)},
  save(d){if(locked)return false;try{localStorage.setItem(KEY,JSON.stringify(d));return true}catch(e){return false}}
 };
 let places=Store.load(),cat='All',status='All',view='list',current,map,layer,timer;
@@ -148,7 +153,8 @@ function render(){
  $('#count').textContent=`${n} / ${places.length} visited (${pc}%)`;$('#fill').style.width=pc+'%';
  chips($('#cats'),['All',...CATS],cat,v=>cat=v);chips($('#status'),['All','Visited','Unvisited'],status,v=>status=v);
  const l=shown();
- $('#list').innerHTML=l.map(p=>`<article class="place ${p.visited?'done':''}" data-id="${esc(p.id)}"><button class="stamp" aria-label="Toggle visited: ${esc(p.name)}" aria-pressed="${p.visited}" style="${p.visited?'background:none;color:var(--go)':''}">✓</button><button class="open"><h3>${esc(p.name)}</h3><small>${esc(p.subline)}</small><small>${esc(p.category)}${p.photos.length?`, ${p.photos.length} photo(s)`:''}</small></button>${p.photos[0]?`<img class="thumb" alt="" src="${esc(p.photos[0].dataUrl)}">`:''}</article>`).join('')||'<p>No places match. Clear the search or filters.</p>';
+ const where=p=>{const up=places.find(x=>x.id===p.parent),kids=places.filter(x=>x.parent===p.id);return up?`<small>Inside ${esc(up.name)}</small>`:kids.length?`<small>${kids.filter(x=>x.visited).length} of ${kids.length} places inside visited</small>`:''};
+ $('#list').innerHTML=l.map(p=>`<article class="place ${p.visited?'done':''}" data-id="${esc(p.id)}"><button class="stamp" aria-label="Toggle visited: ${esc(p.name)}" aria-pressed="${p.visited}" style="${p.visited?'background:none;color:var(--go)':''}">✓</button><button class="open"><h3>${esc(p.name)}</h3><small>${esc(p.subline)}</small>${where(p)}<small>${esc(p.category)}${p.photos.length?`, ${p.photos.length} photo(s)`:''}</small></button>${p.photos[0]?`<img class="thumb" alt="" src="${esc(p.photos[0].dataUrl)}">`:''}</article>`).join('')||'<p>No places match. Clear the search or filters.</p>';
  if(view==='map')drawMap(l);
 }
 function drawMap(l){
@@ -163,10 +169,17 @@ const icon=(done,t)=>L.divIcon({className:'',iconSize:t?[36,36]:[22,22],html:`<s
 function openPlace(id){current=places.find(p=>p.id===id);const p=current;
  $('#dName').textContent=p.name;$('#dSub').textContent=p.subline||p.category;$('#dVisited').checked=p.visited;$('#dDate').value=p.visitDate;$('#dNotes').value=p.notes;
  $('#dMaps').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.isCustom&&Number.isFinite(p.lat)?p.lat+','+p.lng:p.name+' Baguio Benguet');
- $('#del').hidden=!p.isCustom;photos();if(!$('#detail').open)$('#detail').showModal()}
+ $('#del').hidden=!p.isCustom;
+ const kids=places.filter(x=>x.parent===p.id),up=places.find(x=>x.id===p.parent);
+ $('#dUpBox').hidden=!!kids.length;
+ $('#dUp').innerHTML='<option value="">Not inside another place</option>'+places.filter(x=>x!==p&&!places.some(y=>y.id===x.parent)).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+ $('#dUp').value=up?up.id:'';$('#dKidsBox').hidden=!!up;$('#kid').value='';
+ $('#dKids').innerHTML='';kids.forEach(k=>{const b=document.createElement('button');b.textContent=(k.visited?'✓ ':'')+k.name;b.onclick=()=>openPlace(k.id);$('#dKids').append(b)});photos();if(!$('#detail').open)$('#detail').showModal()}
 function photos(){$('#photos').innerHTML=current.photos.map((x,i)=>`<figure data-i="${i}"><img src="${esc(x.dataUrl)}" alt="${esc(x.caption||'Photo')}"><input value="${esc(x.caption)}" placeholder="Caption" aria-label="Caption"><button>Delete</button></figure>`).join('')||'<p>No photos yet. Upload one to start this page of your journal.</p>'}
 function setVisited(p,v){p.visited=v;if(v&&!p.visitDate)p.visitDate=today()}
 $('#list').onclick=e=>{const c=e.target.closest('.place');if(!c)return;if(e.target.closest('.stamp')){const p=places.find(x=>x.id===c.dataset.id);setVisited(p,!p.visited);save()}else openPlace(c.dataset.id)};
+$('#dUp').onchange=e=>{current.parent=e.target.value;save();openPlace(current.id)};
+$('#kidAdd').onclick=()=>{const name=$('#kid').value.trim();if(!name)return;places.push(clean({id:'c'+Date.now(),name,category:current.category,subline:current.name,parent:current.id,isCustom:true,lat:null,lng:null}));save();openPlace(current.id)};
 $('#dVisited').onchange=e=>{setVisited(current,e.target.checked);$('#dDate').value=current.visitDate;save()};
 $('#dDate').onchange=e=>{current.visitDate=e.target.value;save()};
 $('#dNotes').onchange=e=>{current.notes=e.target.value;save()};
@@ -200,7 +213,7 @@ const FIREBASE_CONFIG = {
 
 const btn=$('#sync');
 const DEL='bj_deleted', WHO='bj_uid';
-const sig=p=>JSON.stringify([p.name,p.category,p.subline,p.lat,p.lng,p.visited,p.visitDate,p.notes,p.photos.map(x=>[x.id,x.caption])]);
+const sig=p=>JSON.stringify([p.name,p.category,p.subline,p.lat,p.lng,p.visited,p.visitDate,p.notes,p.photos.map(x=>[x.id,x.caption]),p.parent||'']);
 let dead={};try{dead=JSON.parse(localStorage.getItem(DEL))||{}}catch(e){}
 const ids=()=>places.forEach(p=>p.photos.forEach(x=>x.id??=crypto.randomUUID()));
 // Entries made before sync existed count as old edits (1); untouched places count as 0.
