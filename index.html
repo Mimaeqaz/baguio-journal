@@ -45,7 +45,7 @@ figure input{width:100%;margin:6px 0;background:#fff;color:#0f172a;border:0;padd
 <strong id="count"></strong><div class="bar"><i id="fill"></i></div></div>
 <svg viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#1f3b47" d="M0 60V32L50 12l50 24 60-30 70 34 60-26 50 20 60-28V60Z"/><path fill="#0f172a" d="M0 60V46l12-18 10 16 9-24 14 28 20-10 30 14 40-8 12-22 11 24 9-14 12 20 50-6 40 8 16-26 12 22 10-12 13 18 30-14 10-18 14 28 26-6V60Z"/></svg></header>
 <main class="wrap">
-<div class="row"><button id="tabList" aria-pressed="true">Checklist</button><button id="tabMap" aria-pressed="false">Cluster map</button><button class="primary" id="add">Add place</button><button id="exp">Export backup</button><label class="btn" style="margin:0;color:var(--text)">Import backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
+<div class="row"><button id="tabList" aria-pressed="true">Checklist</button><button id="tabMap" aria-pressed="false">Cluster map</button><button class="primary" id="add">Add place</button><button id="sync">Sign in to sync</button><button id="exp">Export backup</button><label class="btn" style="margin:0;color:var(--text)">Import backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
 <div class="row pills" id="cats"></div>
 <div class="row"><span id="status"></span><input id="q" type="search" placeholder="Search places" aria-label="Search places"></div>
 <div id="list"></div><div id="map" hidden></div></main>
@@ -184,4 +184,80 @@ $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObje
 $('#imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text()),list=(Array.isArray(d)?d:d.places).map(clean);if(!list.length)throw 0;
  if(!confirm('Replace your current journal with this backup?'))return;const old=places,was=locked;places=list;locked=false;if(save())toast('Backup imported');else{places=old;locked=was;render()}}catch(x){toast('That file is not a Baguio Journal backup.')}};
 render();if(locked)save();
-</script></body></html>
+</script><script type="module">
+// 1. Paste your Firebase web config here (replace null).
+const FIREBASE_CONFIG = null;
+
+const btn=$('#sync');
+const DEL='bj_deleted', WHO='bj_uid';
+const sig=p=>JSON.stringify([p.name,p.category,p.subline,p.lat,p.lng,p.visited,p.visitDate,p.notes,p.photos.map(x=>[x.id,x.caption])]);
+let dead={};try{dead=JSON.parse(localStorage.getItem(DEL))||{}}catch(e){}
+const ids=()=>places.forEach(p=>p.photos.forEach(x=>x.id??=crypto.randomUUID()));
+// Entries made before sync existed count as old edits (1); untouched places count as 0.
+ids();places.forEach(p=>p.updatedAt??=(p.visitDate||p.notes||p.photos.length||p.isCustom)?1:0);
+const seen=new Map(places.map(p=>[p.id,sig(p)]));
+let push=()=>{};
+const localSave=save;
+save=()=>{ids();const now=Date.now();
+ places.forEach(p=>{if(seen.get(p.id)!==sig(p)){p.updatedAt=now;seen.set(p.id,sig(p));delete dead[p.id]}});
+ for(const id of seen.keys())if(!places.some(p=>p.id===id)){dead[id]=now;seen.delete(id)}
+ try{localStorage.setItem(DEL,JSON.stringify(dead))}catch(e){}
+ const ok=localSave();push();return ok};
+
+if(!FIREBASE_CONFIG)btn.onclick=()=>toast('Cloud sync needs your Firebase config in index.html first.');
+else try{
+ const V='https://www.gstatic.com/firebasejs/13.4.0/firebase-';
+ const [A,U,F]=await Promise.all(['app','auth','firestore'].map(n=>import(V+n+'.js')));
+ const app=A.initializeApp(FIREBASE_CONFIG),auth=U.getAuth(app),db=F.getFirestore(app);
+ let uid=null,cloud=null,stop=null,first=false,queue=Promise.resolve();
+ const ref=(kind,id)=>F.doc(db,'users',uid,kind,id);
+ const fail=e=>{btn.textContent='Sync problem, sign out';toast('Sync failed: '+(e.code||e.message))};
+ async function reconcile(){
+  if(!cloud||!uid||locked)return;let changed=false;
+  for(const id of new Set([...cloud.keys(),...places.map(p=>p.id),...Object.keys(dead)])){
+   const r=cloud.get(id);let p=places.find(x=>x.id===id);
+   const lt=p?p.updatedAt:(dead[id]||0),rt=r?r.updatedAt:0;
+   const merge=first&&p&&r&&!r.deleted&&p.updatedAt>0;
+   if(r&&(rt>lt||merge)){
+    if(r.deleted){if(p){places.splice(places.indexOf(p),1);seen.delete(id);changed=true}dead[id]=rt;continue}
+    const got=[];
+    for(const m of r.photos){let x=p?.photos.find(y=>y.id===m.id);
+     if(!x){const s=await F.getDoc(ref('photos',m.id));if(!s.exists())throw new Error('a photo is missing, will retry');x=s.data()}
+     got.push({...x,...m})}
+    p=places.find(x=>x.id===id);
+    const next=clean({...r,photos:got});
+    if(merge){ // first sign-in on this device: keep both sides
+     next.visited=r.visited||p.visited;next.visitDate=r.visitDate||p.visitDate;
+     next.notes=[...new Set([r.notes,p.notes].filter(Boolean))].join('\n');
+     next.photos.push(...p.photos.filter(x=>!got.some(g=>g.id===x.id)));next.updatedAt=Date.now()}
+    if(p)Object.assign(p,next);else places.push(next);
+    seen.set(id,sig(next));delete dead[id];changed=true;
+    if(!merge)continue;
+   }
+   p=places.find(x=>x.id===id);
+   const t=p?p.updatedAt:(dead[id]||0);if(t<=rt)continue;
+   const old=r?.photos||[],keep=p?p.photos:[];
+   for(const x of keep)if(!old.some(o=>o.id===x.id))F.setDoc(ref('photos',x.id),x).catch(fail);
+   const doc=p?{...p,photos:keep.map(x=>({id:x.id,caption:x.caption||''}))}:{id,deleted:true,updatedAt:t,photos:[]};
+   F.setDoc(ref('places',id),JSON.parse(JSON.stringify(doc))).then(()=>{for(const o of old)if(!keep.some(x=>x.id===o.id))F.deleteDoc(ref('photos',o.id))}).catch(fail);
+   cloud.set(id,doc);
+  }
+  first=false;localStorage.setItem(WHO,uid);
+  if(changed){localSave();if($('#detail').open){if(places.includes(current))open(current.id);else $('#detail').close()}}
+  btn.textContent='Synced, sign out';
+ }
+ push=()=>{queue=queue.then(reconcile).catch(fail)};
+ U.onAuthStateChanged(auth,user=>{
+  stop?.();stop=cloud=uid=null;btn.textContent='Sign in to sync';
+  if(!user)return;
+  const prev=localStorage.getItem(WHO);
+  if(prev&&prev!==user.uid&&!confirm('This device was synced to another account. Add its journal to this account too?'))return U.signOut(auth);
+  uid=user.uid;first=prev!==uid;btn.textContent='Syncing…';
+  stop=F.onSnapshot(F.collection(db,'users',uid,'places'),{includeMetadataChanges:true},s=>{
+   if(s.metadata.fromCache&&!s.metadata.hasPendingWrites)return;
+   cloud=new Map(s.docs.map(d=>[d.id,d.data()]));push()},fail);
+ });
+ btn.onclick=()=>(auth.currentUser?U.signOut(auth):U.signInWithPopup(auth,new U.GoogleAuthProvider())).catch(fail);
+}catch(e){btn.onclick=()=>toast('Could not load Firebase. Check your connection and reload.')}
+</script>
+</body></html>
