@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Baguio Journal</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css">
+<style>
+:root{color-scheme:dark;--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#f8fafc;--mute:#94a3b8;--go:#10b981}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Nunito Sans",system-ui,sans-serif}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;margin:0;line-height:1.2}
+button,input,select,textarea,.btn{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;text-decoration:none}
+button,.btn{cursor:pointer;display:inline-block}.primary{background:var(--go);border-color:var(--go);color:#022c22;font-weight:700}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+header{position:relative;background:linear-gradient(#1e3a4c,#17263a);padding:28px 16px 70px;overflow:hidden}
+header svg{position:absolute;left:0;bottom:-1px;width:100%;height:64px}
+.wrap{max-width:1000px;margin:auto;position:relative}
+h1{font-size:clamp(2rem,7vw,3.4rem)}header p{margin:4px 0 16px;color:#cbd5e1}
+.bar{height:10px;background:#0f172a99;border-radius:9px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--go);transition:width .5s}
+main{padding:12px 16px 40px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.pills{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.pills button{white-space:nowrap;border-radius:30px}
+button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+#q{flex:1;min-width:180px}
+#list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.place{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.place.done{border-color:var(--go);background:linear-gradient(110deg,#10b98122,var(--card) 60%)}
+.stamp{flex:none;width:46px;height:46px;border-radius:50%;border:2px dashed #64748b;background:none;padding:0;color:transparent}
+.done .stamp{border:3px double var(--go);color:var(--go);transform:rotate(-14deg);font-weight:700;font-size:1.4rem}
+.open{flex:1;min-width:0;text-align:left;background:none;border:0;padding:0}.open h3{font-size:1.05rem}.open small{display:block;color:var(--mute)}
+.thumb{width:54px;height:54px;object-fit:cover;border-radius:8px}
+#map{height:70vh;min-height:360px;border-radius:14px;background:var(--bg);z-index:0}
+.pin{display:block;width:100%;height:100%;border-radius:50%;background:#64748b;border:3px solid #0f172a;text-align:center;font-weight:700;line-height:30px;color:#fff}.pin.done{background:var(--go);color:#022c22}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--text)}
+dialog{width:min(640px,calc(100% - 20px));max-height:92vh;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:18px}
+dialog::backdrop{background:#020617cc}
+label{display:block;margin:10px 0;color:var(--mute)}label>input:not([type=checkbox]),label>textarea,label>select{display:block;width:100%;margin-top:4px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--go);vertical-align:middle}
+#photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}
+figure{margin:0;background:#fff;padding:6px;border-radius:4px}figure img{width:100%;aspect-ratio:1;object-fit:cover;cursor:zoom-in;display:block}
+figure input{width:100%;margin:6px 0;background:#fff;color:#0f172a;border:0;padding:2px}figure button{width:100%;padding:3px}
+#big img{max-width:100%;max-height:80vh;display:block;margin:0 auto 10px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;width:max-content;max-width:90%;border:0;margin:0}
+</style></head><body>
+<header><div class="wrap"><h1>Baguio Journal</h1><p>Your stamps and snapshots from Baguio and La Trinidad.</p>
+<strong id="count"></strong><div class="bar"><i id="fill"></i></div></div>
+<svg viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#1f3b47" d="M0 60V32L50 12l50 24 60-30 70 34 60-26 50 20 60-28V60Z"/><path fill="#0f172a" d="M0 60V46l12-18 10 16 9-24 14 28 20-10 30 14 40-8 12-22 11 24 9-14 12 20 50-6 40 8 16-26 12 22 10-12 13 18 30-14 10-18 14 28 26-6V60Z"/></svg></header>
+<main class="wrap">
+<div class="row"><button id="tabList" aria-pressed="true">Checklist</button><button id="tabMap" aria-pressed="false">Cluster map</button><button class="primary" id="add">Add place</button><button id="exp">Export backup</button><label class="btn" style="margin:0;color:var(--text)">Import backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
+<div class="row pills" id="cats"></div>
+<div class="row"><span id="status"></span><input id="q" type="search" placeholder="Search places" aria-label="Search places"></div>
+<div id="list"></div><div id="map" hidden></div></main>
+<dialog id="detail"><div class="row" style="justify-content:space-between"><h2 id="dName"></h2><button data-close>Close</button></div>
+<div id="dSub"></div>
+<label><input type="checkbox" id="dVisited"> I've been here</label>
+<label>Visit date<input type="date" id="dDate"></label>
+<label>Notes<textarea id="dNotes" rows="4" placeholder="What did you eat, see, or want to remember?"></textarea></label>
+<div class="row"><label class="btn primary" style="margin:0;color:#022c22">Upload photos<input class="file" type="file" accept="image/*" multiple hidden></label><label class="btn" style="margin:0;color:var(--text)">Take photo<input class="file" type="file" accept="image/*" capture="environment" hidden></label></div>
+<div id="photos"></div>
+<div class="row"><a class="btn" id="dMaps" target="_blank" rel="noopener">Open in Google Maps</a><button id="del">Delete custom place</button></div></dialog>
+<dialog id="addBox"><h2>Add a place</h2><form id="form">
+<label>Name<input name="name" required></label><label>Category<select name="category"></select></label><label>Area or description<input name="subline"></label>
+<label>Latitude (optional)<input name="lat" type="number" step="any" min="-90" max="90"></label><label>Longitude (optional)<input name="lng" type="number" step="any" min="-180" max="180"></label>
+<div class="row"><button class="primary">Add place</button><button type="button" data-close>Cancel</button></div></form></dialog>
+<dialog id="big"><img alt=""><button data-close>Close</button></dialog>
+<div id="toast" popover="manual" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script>
+const DEFAULT_PLACES = [
+      // Parks & Gardens
+      { id: '1', name: 'Burnham Park', subline: 'City Center • Free entry', category: 'Parks & Gardens', cluster: 'City Center', lat: 16.4122, lng: 120.5931, visited: false },
+      { id: '2', name: 'Baguio Botanical Garden', subline: 'Leonard Wood Rd • East Baguio', category: 'Parks & Gardens', cluster: 'East Baguio', lat: 16.4146, lng: 120.6129, visited: false },
+      { id: '3', name: 'Wright Park', subline: 'Pool of Pines • Free entry', category: 'Parks & Gardens', cluster: 'East Baguio', lat: 16.4156, lng: 120.6177, visited: false },
+      { id: '4', name: 'Mines View Observation Deck', subline: 'East Baguio • ₱10–₱20 entry', category: 'Parks & Gardens', cluster: 'East Baguio', lat: 16.4201, lng: 120.6276, visited: false },
+      { id: '5', name: 'Panagbenga Park', subline: 'Across Nevada Square', category: 'Parks & Gardens', cluster: 'South / Camp John Hay', lat: 16.4024, lng: 120.6061, visited: false },
+      { id: '6', name: 'Heritage Hill & Nature Park (Diplomat Hotel Ruins)', subline: 'Dominican Hill • West Baguio', category: 'Parks & Gardens', cluster: 'West Hills & Asin Road', lat: 16.4038, lng: 120.5858, visited: false },
+
+      // Sanctuaries & Spiritual
+      { id: '7', name: 'Mirador Heritage and Eco-Spirituality Park', subline: 'West Baguio • Torii gate & bamboo grove', category: 'Sanctuaries & Spiritual', cluster: 'West Hills & Asin Road', lat: 16.4096, lng: 120.5801, visited: false },
+      { id: '8', name: 'Maryknoll Ecological Sanctuary', subline: 'Quiet forested retreat near downtown', category: 'Sanctuaries & Spiritual', cluster: 'City Center', lat: 16.4071, lng: 120.5892, visited: false },
+      { id: '9', name: 'Lourdes Grotto', subline: 'West Baguio • Beside Mirador Park', category: 'Sanctuaries & Spiritual', cluster: 'West Hills & Asin Road', lat: 16.4092, lng: 120.5819, visited: false },
+      { id: '10', name: 'Our Lady of Atonement Cathedral (Baguio Cathedral)', subline: 'Session Rd • Free entry', category: 'Sanctuaries & Spiritual', cluster: 'City Center', lat: 16.4126, lng: 120.5985, visited: false },
+      { id: '11', name: 'Good Shepherd Convent', subline: 'Mines View area • Ube & strawberry jam', category: 'Sanctuaries & Spiritual', cluster: 'East Baguio', lat: 16.4227, lng: 120.6251, visited: false },
+      { id: '12', name: 'Bell Church', subline: 'Baguio–La Trinidad border • Free entry', category: 'Sanctuaries & Spiritual', cluster: 'North / La Trinidad', lat: 16.4401, lng: 120.5906, visited: false },
+
+      // Trails & Outdoors (Pre-marked #13 as visited)
+      { id: '13', name: 'Camp John Hay Eco-Trail / Yellow Trail', subline: 'Camp John Hay • Forest walk', category: 'Trails & Outdoors', cluster: 'South / Camp John Hay', lat: 16.3958, lng: 120.6143, visited: true },
+      { id: '14', name: 'Tree Top Adventure', subline: 'Camp John Hay • Zipline & canopy rides', category: 'Trails & Outdoors', cluster: 'South / Camp John Hay', lat: 16.3944, lng: 120.6168, visited: false },
+      { id: '15', name: 'BenCab Eco-Trail', subline: 'Asin Rd / Tuba • Behind BenCab Museum', category: 'Trails & Outdoors', cluster: 'West Hills & Asin Road', lat: 16.4030, lng: 120.5488, visited: false },
+      { id: '16', name: 'Tam-awan Village Trail', subline: 'Pinsao Proper • Hillside view deck', category: 'Trails & Outdoors', cluster: 'West Hills & Asin Road', lat: 16.4288, lng: 120.5768, visited: false },
+      { id: '17', name: 'Mt. Yangbew Trail', subline: 'La Trinidad • Sunrise hike', category: 'Trails & Outdoors', cluster: 'North / La Trinidad', lat: 16.4628, lng: 120.6062, visited: false },
+
+      // Cafes & Bakeries
+      { id: '18', name: 'Choco-late de Batirol', subline: 'Camp John Hay • Traditional hot chocolate', category: 'Cafes & Bakeries', cluster: 'South / Camp John Hay', lat: 16.3976, lng: 120.6122, visited: false },
+      { id: '19', name: "Arca's Yard Café", subline: 'Ambuklao Rd • Library & view café', category: 'Cafes & Bakeries', cluster: 'East Baguio', lat: 16.4342, lng: 120.6168, visited: false },
+      { id: '20', name: 'Foam Coffee', subline: 'Legarda Rd • Specialty coffee & doughnuts', category: 'Cafes & Bakeries', cluster: 'City Center', lat: 16.4063, lng: 120.5924, visited: false },
+      { id: '21', name: 'Hatch Coffee', subline: 'Easter Rd • Burgers & coffee', category: 'Cafes & Bakeries', cluster: 'West Hills & Asin Road', lat: 16.4221, lng: 120.5811, visited: false },
+      { id: '22', name: 'Rebel Bakehouse', subline: 'Croissants, pastries & sourdough', category: 'Cafes & Bakeries', cluster: 'City Center', lat: 16.4052, lng: 120.5980, visited: false },
+      { id: '23', name: "Vizco's Restaurant & Cake Shop", subline: 'Session Rd / Camp John Hay • Strawberry shortcake', category: 'Cafes & Bakeries', cluster: 'City Center', lat: 16.4136, lng: 120.5964, visited: false },
+      { id: '24', name: 'Café Sabel', subline: 'BenCab Museum • Garden pond café', category: 'Cafes & Bakeries', cluster: 'West Hills & Asin Road', lat: 16.4034, lng: 120.5495, visited: false },
+      { id: '25', name: 'Café by the Ruins', subline: 'Shuntug St • Historic garden café', category: 'Cafes & Bakeries', cluster: 'City Center', lat: 16.4132, lng: 120.5912, visited: false },
+
+      // Restaurants & Dining
+      { id: '26', name: 'Good Taste Café & Restaurant', subline: 'Otek St / Cariño St • Budget-friendly portions', category: 'Restaurants & Dining', cluster: 'City Center', lat: 16.4138, lng: 120.5920, visited: false },
+      { id: '27', name: "Farmer's Daughter", subline: 'Tam-awan Village • Cordilleran cuisine', category: 'Restaurants & Dining', cluster: 'West Hills & Asin Road', lat: 16.4281, lng: 120.5761, visited: false },
+      { id: '28', name: 'Hill Station', subline: 'Upper Session Rd • Casa Vallejo', category: 'Restaurants & Dining', cluster: 'City Center', lat: 16.4094, lng: 120.6001, visited: false },
+      { id: '29', name: 'Canto Bogchi Joint', subline: 'Kisad Rd • Famous for lomo ribs', category: 'Restaurants & Dining', cluster: 'City Center', lat: 16.4077, lng: 120.5944, visited: false },
+      { id: '30', name: 'Oh My Gulay!', subline: 'Session Rd • Art-filled vegetarian spot', category: 'Restaurants & Dining', cluster: 'City Center', lat: 16.4143, lng: 120.5957, visited: false },
+      { id: '31', name: 'Amare La Cucina', subline: 'Outlook Drive • Brick-oven pizza', category: 'Restaurants & Dining', cluster: 'East Baguio', lat: 16.4150, lng: 120.6256, visited: false },
+      { id: '32', name: 'Grumpy Joe', subline: 'Gibraltar • Hearty Italian-American', category: 'Restaurants & Dining', cluster: 'East Baguio', lat: 16.4184, lng: 120.6214, visited: false },
+      { id: '33', name: 'Lemon and Olives', subline: 'Outlook Drive • Greek taverna', category: 'Restaurants & Dining', cluster: 'East Baguio', lat: 16.4163, lng: 120.6266, visited: false },
+
+      // Culture, Markets & Landmarks
+      { id: '34', name: 'BenCab Museum', subline: 'Tuba, Benguet • Closed Mondays', category: 'Culture, Markets & Landmarks', cluster: 'West Hills & Asin Road', lat: 16.4036, lng: 120.5491, visited: false },
+      { id: '35', name: 'Tam-awan Village', subline: 'Pinsao Proper • Ifugao huts & art', category: 'Culture, Markets & Landmarks', cluster: 'West Hills & Asin Road', lat: 16.4283, lng: 120.5764, visited: false },
+      { id: '36', name: 'The Mansion (Presidential Museum)', subline: 'East Baguio • Closed Mondays', category: 'Culture, Markets & Landmarks', cluster: 'East Baguio', lat: 16.4139, lng: 120.6203, visited: false },
+      { id: '37', name: 'Baguio Museum', subline: 'Near SM Baguio • Closed Mondays', category: 'Culture, Markets & Landmarks', cluster: 'City Center', lat: 16.4086, lng: 120.5988, visited: false },
+      { id: '38', name: 'Museo Kordilyera (UP Baguio)', subline: 'UP Baguio • Closed weekends', category: 'Culture, Markets & Landmarks', cluster: 'City Center', lat: 16.4055, lng: 120.5975, visited: false },
+      { id: '39', name: 'Ili-Likha Artists Village', subline: 'Assumption Rd • Free entry', category: 'Culture, Markets & Landmarks', cluster: 'City Center', lat: 16.4148, lng: 120.5968, visited: false },
+      { id: '40', name: 'Igorot Stone Kingdom', subline: 'Pinsao Proper • Stone towers', category: 'Culture, Markets & Landmarks', cluster: 'West Hills & Asin Road', lat: 16.4272, lng: 120.5747, visited: false },
+      { id: '41', name: 'Baguio City Public Market', subline: 'Downtown • Produce & pasalubong', category: 'Culture, Markets & Landmarks', cluster: 'City Center', lat: 16.4158, lng: 120.5939, visited: false },
+      { id: '42', name: 'Harrison Road Night Market', subline: '9 PM–2 AM • Ukay-ukay & street food', category: 'Culture, Markets & Landmarks', cluster: 'City Center', lat: 16.4129, lng: 120.5951, visited: false },
+      { id: '43', name: 'SM City Baguio & Sky Terrace', subline: 'Luneta Hill • Sunset deck', category: 'Culture, Markets & Landmarks', cluster: 'City Center', lat: 16.4090, lng: 120.5994, visited: false },
+      { id: '44', name: "Lion's Head", subline: 'Kennon Rd • Roadside photo stop', category: 'Culture, Markets & Landmarks', cluster: 'South / Camp John Hay', lat: 16.3742, lng: 120.6061, visited: false },
+      { id: '45', name: 'La Trinidad Strawberry Farm', subline: 'La Trinidad • Fresh berry picking', category: 'Culture, Markets & Landmarks', cluster: 'North / La Trinidad', lat: 16.4539, lng: 120.5882, visited: false },
+      { id: '46', name: 'Colors of StoBoSa', subline: 'La Trinidad • Hillside mural', category: 'Culture, Markets & Landmarks', cluster: 'North / La Trinidad', lat: 16.4451, lng: 120.5892, visited: false }
+    ];
+const $=s=>document.querySelector(s), KEY='baguio_journal_v1';
+const CATS=[...new Set(DEFAULT_PLACES.map(p=>p.category))];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const clean=p=>({...p,id:String(p.id),name:String(p.name),lat:p.lat===null||p.lat===''?null:Number(p.lat),lng:p.lng===null||p.lng===''?null:Number(p.lng),visited:!!p.visited,visitDate:p.visitDate||'',notes:p.notes||'',photos:(p.photos||[]).filter(x=>String(x.dataUrl).startsWith('data:image/'))});
+// Data layer: replace load/save with Firestore + Storage calls to sync across devices.
+let locked=false;
+const Store={
+ load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r).map(clean)}catch(e){locked=true}return DEFAULT_PLACES.map(clean)},
+ save(d){if(locked)return false;try{localStorage.setItem(KEY,JSON.stringify(d));return true}catch(e){return false}}
+};
+let places=Store.load(),cat='All',status='All',view='list',current,map,layer,timer;
+function toast(m){const t=$('#toast');t.textContent=m;try{t.hidePopover();t.showPopover()}catch(e){}clearTimeout(timer);timer=setTimeout(()=>{try{t.hidePopover()}catch(e){}},4000)}
+function save(){const ok=Store.save(places);if(!ok)toast(locked?'Saved data could not be read, so nothing is being overwritten. Import a backup to recover.':'Could not save: storage is full or blocked. Export a backup now.');render();return ok}
+const shown=()=>{const q=$('#q').value.toLowerCase();return places.filter(p=>(cat==='All'||p.category===cat)&&(status==='All'||p.visited===(status==='Visited'))&&[p.name,p.subline,p.notes].join(' ').toLowerCase().includes(q))};
+function chips(el,items,sel,set){el.innerHTML='';items.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',n===sel);b.onclick=()=>{set(n);render()};el.append(b,' ')})}
+function render(){
+ const n=places.filter(p=>p.visited).length,pc=Math.round(n/places.length*100)||0;
+ $('#count').textContent=`${n} / ${places.length} visited (${pc}%)`;$('#fill').style.width=pc+'%';
+ chips($('#cats'),['All',...CATS],cat,v=>cat=v);chips($('#status'),['All','Visited','Unvisited'],status,v=>status=v);
+ const l=shown();
+ $('#list').innerHTML=l.map(p=>`<article class="place ${p.visited?'done':''}" data-id="${esc(p.id)}"><button class="stamp" aria-label="Toggle visited: ${esc(p.name)}" aria-pressed="${p.visited}" style="${p.visited?'background:none;color:var(--go)':''}">✓</button><button class="open"><h3>${esc(p.name)}</h3><small>${esc(p.subline)}</small><small>${esc(p.category)}${p.photos.length?`, ${p.photos.length} photo(s)`:''}</small></button>${p.photos[0]?`<img class="thumb" alt="" src="${esc(p.photos[0].dataUrl)}">`:''}</article>`).join('')||'<p>No places match. Clear the search or filters.</p>';
+ if(view==='map')drawMap(l);
+}
+function drawMap(l){
+ if(!window.L){$('#map').textContent='The map needs an internet connection.';return}
+ if(!map){map=L.map('map').setView([16.4023,120.596],13);L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19}).addTo(map);
+  layer=L.markerClusterGroup?L.markerClusterGroup({maxClusterRadius:40,iconCreateFunction:c=>{const m=c.getAllChildMarkers();return icon(m.every(x=>x.options.done),m.length)}}):L.layerGroup();layer.addTo(map)}
+ map.invalidateSize();layer.clearLayers();
+ l.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)).forEach(p=>{const d=document.createElement('div');d.innerHTML=`<b>${esc(p.name)}</b><br>${p.visited?'Visited':'Not yet visited'}<br><button>Open details</button>`;d.querySelector('button').onclick=()=>open(p.id);
+  layer.addLayer(L.marker([p.lat,p.lng],{icon:icon(p.visited,''),done:p.visited,title:p.name}).bindPopup(d))});
+}
+const icon=(done,t)=>L.divIcon({className:'',iconSize:t?[36,36]:[22,22],html:`<span class="pin ${done?'done':''}">${t}</span>`});
+function open(id){current=places.find(p=>p.id===id);const p=current;
+ $('#dName').textContent=p.name;$('#dSub').textContent=p.subline||p.category;$('#dVisited').checked=p.visited;$('#dDate').value=p.visitDate;$('#dNotes').value=p.notes;
+ $('#dMaps').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.isCustom&&Number.isFinite(p.lat)?p.lat+','+p.lng:p.name+' Baguio Benguet');
+ $('#del').hidden=!p.isCustom;photos();if(!$('#detail').open)$('#detail').showModal()}
+function photos(){$('#photos').innerHTML=current.photos.map((x,i)=>`<figure data-i="${i}"><img src="${esc(x.dataUrl)}" alt="${esc(x.caption||'Photo')}"><input value="${esc(x.caption)}" placeholder="Caption" aria-label="Caption"><button>Delete</button></figure>`).join('')||'<p>No photos yet. Upload one to start this page of your journal.</p>'}
+function setVisited(p,v){p.visited=v;if(v&&!p.visitDate)p.visitDate=today()}
+$('#list').onclick=e=>{const c=e.target.closest('.place');if(!c)return;if(e.target.closest('.stamp')){const p=places.find(x=>x.id===c.dataset.id);setVisited(p,!p.visited);save()}else open(c.dataset.id)};
+$('#dVisited').onchange=e=>{setVisited(current,e.target.checked);$('#dDate').value=current.visitDate;save()};
+$('#dDate').onchange=e=>{current.visitDate=e.target.value;save()};
+$('#dNotes').onchange=e=>{current.notes=e.target.value;save()};
+$('#photos').onchange=e=>{current.photos[e.target.closest('figure').dataset.i].caption=e.target.value;save()};
+$('#photos').onclick=e=>{const f=e.target.closest('figure');if(!f)return;if(e.target.tagName==='IMG'){$('#big img').src=e.target.src;$('#big').showModal()}else if(e.target.tagName==='BUTTON'&&confirm('Delete this photo?')){current.photos.splice(f.dataset.i,1);save();photos()}};
+function compress(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.72))};im.onerror=rej;im.src=u})}
+document.querySelectorAll('.file').forEach(inp=>inp.onchange=async()=>{const p=current;for(const f of [...inp.files]){try{p.photos.push({dataUrl:await compress(f),caption:'',addedAt:new Date().toISOString()});const was=[p.visited,p.visitDate];setVisited(p,true);if(!save()){p.photos.pop();[p.visited,p.visitDate]=was;render();break}}catch(e){toast('Could not read '+f.name+'. Try a JPG or PNG.')}}inp.value='';if(current===p)open(p.id)});
+$('#del').onclick=()=>{if(confirm('Delete this place and its photos?')){places=places.filter(p=>p!==current);$('#detail').close();save()}};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('#add').onclick=()=>$('#addBox').showModal();
+$('[name=category]').innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join('');
+$('#form').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(!f.name.trim())return;
+ places.push(clean({...f,name:f.name.trim(),id:'c'+Date.now(),isCustom:true}));save();e.target.reset();$('#addBox').close()};
+function tab(v){view=v;$('#list').hidden=v!=='list';$('#map').hidden=v!=='map';$('#tabList').setAttribute('aria-pressed',v==='list');$('#tabMap').setAttribute('aria-pressed',v==='map');render()}
+$('#tabList').onclick=()=>tab('list');$('#tabMap').onclick=()=>tab('map');$('#q').oninput=render;
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(places)],{type:'application/json'}));a.download='baguio-journal-'+today()+'.json';a.click()};
+$('#imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text()),list=(Array.isArray(d)?d:d.places).map(clean);if(!list.length)throw 0;
+ if(!confirm('Replace your current journal with this backup?'))return;const old=places,was=locked;places=list;locked=false;if(save())toast('Backup imported');else{places=old;locked=was;render()}}catch(x){toast('That file is not a Baguio Journal backup.')}};
+render();if(locked)save();
+</script></body></html>
