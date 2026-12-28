@@ -40,6 +40,9 @@ figure{margin:0;background:#fff;padding:6px;border-radius:4px}figure img{width:1
 figure input{width:100%;margin:6px 0;background:#fff;color:#0f172a;border:0;padding:2px}figure button{width:100%;padding:3px}
 #big img{max-width:100%;max-height:80vh;display:block;margin:0 auto 10px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;width:max-content;max-width:90%;border:0;margin:0}
+.darktiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
+main>.row{gap:6px}main>.row button,main>.row .btn,main>.row input{font-size:.8rem;padding:5px 11px;border-radius:8px}
+main .pills{flex-wrap:wrap;overflow:visible;padding:0}main .pills button{border-radius:20px;padding:3px 10px;font-size:.75rem}
 </style></head><body>
 <header><div class="wrap"><h1>Baguio Journal</h1><p>Your stamps and snapshots from Baguio and La Trinidad.</p>
 <strong id="count"></strong><div class="bar"><i id="fill"></i></div></div>
@@ -59,7 +62,6 @@ figure input{width:100%;margin:6px 0;background:#fff;color:#0f172a;border:0;padd
 <div class="row"><a class="btn" id="dMaps" target="_blank" rel="noopener">Open in Google Maps</a><button id="del">Delete custom place</button></div></dialog>
 <dialog id="addBox"><h2>Add a place</h2><form id="form">
 <label>Name<input name="name" required></label><label>Category<select name="category"></select></label><label>Area or description<input name="subline"></label>
-<label>Latitude (optional)<input name="lat" type="number" step="any" min="-90" max="90"></label><label>Longitude (optional)<input name="lng" type="number" step="any" min="-180" max="180"></label>
 <div class="row"><button class="primary">Add place</button><button type="button" data-close>Cancel</button></div></form></dialog>
 <dialog id="big"><img alt=""><button data-close>Close</button></dialog>
 <div id="toast" popover="manual" role="status"></div>
@@ -151,33 +153,33 @@ function render(){
 }
 function drawMap(l){
  if(!window.L){$('#map').textContent='The map needs an internet connection.';return}
- if(!map){map=L.map('map').setView([16.4023,120.596],13);L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19}).addTo(map);
+ if(!map){map=L.map('map').setView([16.4023,120.596],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19,className:'darktiles',referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
   layer=L.markerClusterGroup?L.markerClusterGroup({maxClusterRadius:40,iconCreateFunction:c=>{const m=c.getAllChildMarkers();return icon(m.every(x=>x.options.done),m.length)}}):L.layerGroup();layer.addTo(map)}
  map.invalidateSize();layer.clearLayers();
- l.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)).forEach(p=>{const d=document.createElement('div');d.innerHTML=`<b>${esc(p.name)}</b><br>${p.visited?'Visited':'Not yet visited'}<br><button>Open details</button>`;d.querySelector('button').onclick=()=>open(p.id);
+ l.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)).forEach(p=>{const d=document.createElement('div');d.innerHTML=`<b>${esc(p.name)}</b><br>${p.visited?'Visited':'Not yet visited'}<br><button>Open details</button>`;d.querySelector('button').onclick=()=>openPlace(p.id);
   layer.addLayer(L.marker([p.lat,p.lng],{icon:icon(p.visited,''),done:p.visited,title:p.name}).bindPopup(d))});
 }
 const icon=(done,t)=>L.divIcon({className:'',iconSize:t?[36,36]:[22,22],html:`<span class="pin ${done?'done':''}">${t}</span>`});
-function open(id){current=places.find(p=>p.id===id);const p=current;
+function openPlace(id){current=places.find(p=>p.id===id);const p=current;
  $('#dName').textContent=p.name;$('#dSub').textContent=p.subline||p.category;$('#dVisited').checked=p.visited;$('#dDate').value=p.visitDate;$('#dNotes').value=p.notes;
  $('#dMaps').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.isCustom&&Number.isFinite(p.lat)?p.lat+','+p.lng:p.name+' Baguio Benguet');
  $('#del').hidden=!p.isCustom;photos();if(!$('#detail').open)$('#detail').showModal()}
 function photos(){$('#photos').innerHTML=current.photos.map((x,i)=>`<figure data-i="${i}"><img src="${esc(x.dataUrl)}" alt="${esc(x.caption||'Photo')}"><input value="${esc(x.caption)}" placeholder="Caption" aria-label="Caption"><button>Delete</button></figure>`).join('')||'<p>No photos yet. Upload one to start this page of your journal.</p>'}
 function setVisited(p,v){p.visited=v;if(v&&!p.visitDate)p.visitDate=today()}
-$('#list').onclick=e=>{const c=e.target.closest('.place');if(!c)return;if(e.target.closest('.stamp')){const p=places.find(x=>x.id===c.dataset.id);setVisited(p,!p.visited);save()}else open(c.dataset.id)};
+$('#list').onclick=e=>{const c=e.target.closest('.place');if(!c)return;if(e.target.closest('.stamp')){const p=places.find(x=>x.id===c.dataset.id);setVisited(p,!p.visited);save()}else openPlace(c.dataset.id)};
 $('#dVisited').onchange=e=>{setVisited(current,e.target.checked);$('#dDate').value=current.visitDate;save()};
 $('#dDate').onchange=e=>{current.visitDate=e.target.value;save()};
 $('#dNotes').onchange=e=>{current.notes=e.target.value;save()};
 $('#photos').onchange=e=>{current.photos[e.target.closest('figure').dataset.i].caption=e.target.value;save()};
 $('#photos').onclick=e=>{const f=e.target.closest('figure');if(!f)return;if(e.target.tagName==='IMG'){$('#big img').src=e.target.src;$('#big').showModal()}else if(e.target.tagName==='BUTTON'&&confirm('Delete this photo?')){current.photos.splice(f.dataset.i,1);save();photos()}};
 function compress(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.72))};im.onerror=rej;im.src=u})}
-document.querySelectorAll('.file').forEach(inp=>inp.onchange=async()=>{const p=current;for(const f of [...inp.files]){try{p.photos.push({dataUrl:await compress(f),caption:'',addedAt:new Date().toISOString()});const was=[p.visited,p.visitDate];setVisited(p,true);if(!save()){p.photos.pop();[p.visited,p.visitDate]=was;render();break}}catch(e){toast('Could not read '+f.name+'. Try a JPG or PNG.')}}inp.value='';if(current===p)open(p.id)});
+document.querySelectorAll('.file').forEach(inp=>inp.onchange=async()=>{const p=current;for(const f of [...inp.files]){try{p.photos.push({dataUrl:await compress(f),caption:'',addedAt:new Date().toISOString()});const was=[p.visited,p.visitDate];setVisited(p,true);if(!save()){p.photos.pop();[p.visited,p.visitDate]=was;render();break}}catch(e){toast('Could not read '+f.name+'. Try a JPG or PNG.')}}inp.value='';if(current===p)openPlace(p.id)});
 $('#del').onclick=()=>{if(confirm('Delete this place and its photos?')){places=places.filter(p=>p!==current);$('#detail').close();save()}};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('#add').onclick=()=>$('#addBox').showModal();
 $('[name=category]').innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join('');
 $('#form').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(!f.name.trim())return;
- places.push(clean({...f,name:f.name.trim(),id:'c'+Date.now(),isCustom:true}));save();e.target.reset();$('#addBox').close()};
+ places.push(clean({...f,name:f.name.trim(),id:'c'+Date.now(),isCustom:true,lat:null,lng:null}));save();e.target.reset();$('#addBox').close()};
 function tab(v){view=v;$('#list').hidden=v!=='list';$('#map').hidden=v!=='map';$('#tabList').setAttribute('aria-pressed',v==='list');$('#tabMap').setAttribute('aria-pressed',v==='map');render()}
 $('#tabList').onclick=()=>tab('list');$('#tabMap').onclick=()=>tab('map');$('#q').oninput=render;
 $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(places)],{type:'application/json'}));a.download='baguio-journal-'+today()+'.json';a.click()};
@@ -186,15 +188,7 @@ $('#imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 render();if(locked)save();
 </script><script type="module">
 // 1. Paste your Firebase web config here (replace null).
-      const FIREBASE_CONFIG = {
-            apiKey: "AIzaSyAd5w5VgYxFsOg3jd0MlLu10WZ6ipLKcfk",
-            authDomain: "baguio-journal-travel-tracker.firebaseapp.com",
-            projectId: "baguio-journal-travel-tracker",
-            storageBucket: "baguio-journal-travel-tracker.firebasestorage.app",
-            messagingSenderId: "778310958536",
-            appId: "1:778310958536:web:86810bb1b7fa34986ad4fd",
-            measurementId: "G-20ZDP395BT"
-      };
+const FIREBASE_CONFIG = null;
 
 const btn=$('#sync');
 const DEL='bj_deleted', WHO='bj_uid';
@@ -251,7 +245,7 @@ else try{
    cloud.set(id,doc);
   }
   first=false;localStorage.setItem(WHO,uid);
-  if(changed){localSave();if($('#detail').open){if(places.includes(current))open(current.id);else $('#detail').close()}}
+  if(changed){localSave();if($('#detail').open){if(places.includes(current))openPlace(current.id);else $('#detail').close()}}
   btn.textContent='Synced, sign out';
  }
  push=()=>{queue=queue.then(reconcile).catch(fail)};
