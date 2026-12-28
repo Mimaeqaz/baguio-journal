@@ -43,6 +43,9 @@ figure input{width:100%;margin:6px 0;background:#fff;color:#0f172a;border:0;padd
 .darktiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
 main>.row{gap:6px}main>.row button,main>.row .btn,main>.row input{font-size:.8rem;padding:5px 11px;border-radius:8px}
 main .pills{flex-wrap:wrap;overflow:visible;padding:0}main .pills button{border-radius:20px;padding:3px 10px;font-size:.75rem}
+#list{align-items:start}.group details{margin:4px 0 0 22px;border-left:2px solid var(--line);padding-left:10px}
+summary{cursor:pointer;color:var(--mute);font-size:.8rem;padding:3px 0}
+.place.sub{padding:7px 9px;margin-top:6px;border-radius:10px}.sub .stamp{width:30px;height:30px}.sub.done .stamp{font-size:1rem}.sub h3{font-size:.92rem}.sub .thumb{width:36px;height:36px}
 </style></head><body>
 <header><div class="wrap"><h1>Baguio Journal</h1><p>Your stamps and snapshots from Baguio and La Trinidad.</p>
 <strong id="count"></strong><div class="bar"><i id="fill"></i></div></div>
@@ -148,13 +151,18 @@ function toast(m){const t=$('#toast');t.textContent=m;try{t.hidePopover();t.show
 function save(){const ok=Store.save(places);if(!ok)toast(locked?'Saved data could not be read, so nothing is being overwritten. Import a backup to recover.':'Could not save: storage is full or blocked. Export a backup now.');render();return ok}
 const shown=()=>{const q=$('#q').value.toLowerCase();return places.filter(p=>(cat==='All'||p.category===cat)&&(status==='All'||p.visited===(status==='Visited'))&&[p.name,p.subline,p.notes].join(' ').toLowerCase().includes(q))};
 function chips(el,items,sel,set){el.innerHTML='';items.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',n===sel);b.onclick=()=>{set(n);render()};el.append(b,' ')})}
+const closed=new Set();
+$('#list').addEventListener('toggle',e=>{const d=e.target;d.open?closed.delete(d.dataset.id):closed.add(d.dataset.id)},true);
 function render(){
  const n=places.filter(p=>p.visited).length,pc=Math.round(n/places.length*100)||0;
  $('#count').textContent=`${n} / ${places.length} visited (${pc}%)`;$('#fill').style.width=pc+'%';
  chips($('#cats'),['All',...CATS],cat,v=>cat=v);chips($('#status'),['All','Visited','Unvisited'],status,v=>status=v);
  const l=shown();
- const where=p=>{const up=places.find(x=>x.id===p.parent),kids=places.filter(x=>x.parent===p.id);return up?`<small>Inside ${esc(up.name)}</small>`:kids.length?`<small>${kids.filter(x=>x.visited).length} of ${kids.length} places inside visited</small>`:''};
- $('#list').innerHTML=l.map(p=>`<article class="place ${p.visited?'done':''}" data-id="${esc(p.id)}"><button class="stamp" aria-label="Toggle visited: ${esc(p.name)}" aria-pressed="${p.visited}" style="${p.visited?'background:none;color:var(--go)':''}">✓</button><button class="open"><h3>${esc(p.name)}</h3><small>${esc(p.subline)}</small>${where(p)}<small>${esc(p.category)}${p.photos.length?`, ${p.photos.length} photo(s)`:''}</small></button>${p.photos[0]?`<img class="thumb" alt="" src="${esc(p.photos[0].dataUrl)}">`:''}</article>`).join('')||'<p>No places match. Clear the search or filters.</p>';
+ const kidsOf=p=>places.filter(x=>x.parent===p.id);
+ const card=(p,sub)=>`<article class="place ${sub?'sub':''} ${p.visited?'done':''}" data-id="${esc(p.id)}"><button class="stamp" aria-label="Toggle visited: ${esc(p.name)}" aria-pressed="${p.visited}">✓</button><button class="open"><h3>${esc(p.name)}</h3><small>${esc(sub?p.category:p.subline)}</small>${sub?'':`<small>${esc(p.category)}</small>`}${p.photos.length?`<small>${p.photos.length} photo(s)</small>`:''}</button>${p.photos[0]?`<img class="thumb" alt="" src="${esc(p.photos[0].dataUrl)}">`:''}</article>`;
+ const group=p=>{const all=kidsOf(p),kids=all.filter(k=>l.includes(k));if(!l.includes(p)&&!kids.length)return '';
+  return `<div class="group">${card(p)}${all.length?`<details data-id="${esc(p.id)}" ${closed.has(p.id)?'':'open'}><summary>${all.filter(k=>k.visited).length} of ${all.length} spots visited</summary>${kids.map(k=>card(k,true)).join('')}</details>`:''}</div>`};
+ $('#list').innerHTML=places.filter(p=>!places.some(x=>x.id===p.parent)).map(group).join('')||'<p>No places match. Clear the search or filters.</p>';
  if(view==='map')drawMap(l);
 }
 function drawMap(l){
