@@ -188,7 +188,15 @@ $('#imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 render();if(locked)save();
 </script><script type="module">
 // 1. Paste your Firebase web config here (replace null).
-const FIREBASE_CONFIG = null;
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAd5w5VgYxFsOg3jd0MlLu10WZ6ipLKcfk",
+  authDomain: "baguio-journal-travel-tracker.firebaseapp.com",
+  projectId: "baguio-journal-travel-tracker",
+  storageBucket: "baguio-journal-travel-tracker.firebasestorage.app",
+  messagingSenderId: "778310958536",
+  appId: "1:778310958536:web:86810bb1b7fa34986ad4fd",
+  measurementId: "G-20ZDP395BT"
+};
 
 const btn=$('#sync');
 const DEL='bj_deleted', WHO='bj_uid';
